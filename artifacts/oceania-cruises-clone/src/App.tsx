@@ -1,9 +1,17 @@
-import { type FormEvent, type ReactNode, useMemo, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   ArrowRight,
   BriefcaseBusiness,
-  Check,
+  ChevronDown,
+  ChevronUp,
   Menu,
   Search,
   X,
@@ -15,6 +23,15 @@ import {
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import {
+  LANGUAGE_OPTIONS,
+  LANGUAGE_STORAGE_KEY,
+  ROLES,
+  translations,
+  type Language,
+  type LocationKey,
+  type TeamKey,
+} from "@/i18n";
 import NotFound from "@/pages/not-found";
 import { Route, Switch, useLocation, Router as WouterRouter } from "wouter";
 
@@ -25,8 +42,11 @@ const MAX_RESUME_SIZE = 8 * 1024 * 1024;
 
 type ToastSetter = (message: string) => void;
 
-type Role = {
+type LocalizedRole = {
   id: string;
+  canonicalTitle: string;
+  teamKey: Exclude<TeamKey, "all">;
+  locationKey: Exclude<LocationKey, "all">;
   title: string;
   team: string;
   location: string;
@@ -35,313 +55,21 @@ type Role = {
   tag: string;
 };
 
-const roles: Role[] = [
-  {
-    id: "life-guard",
-    title: "Life-Guard",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Seasonal contract",
-    summary:
-      "Help guests feel confident, cared for, and ready to enjoy every day onboard.",
-    tag: "Guest care",
-  },
-  {
-    id: "room-attendant",
-    title: "Room Attendant",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Create calm, considered spaces that make every guest feel at home.",
-    tag: "Care in detail",
-  },
-  {
-    id: "cruise-staff",
-    title: "Cruise Staff",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Bring energy, organization, and warmth to the moments guests remember.",
-    tag: "People first",
-  },
-  {
-    id: "gift-shop-staff",
-    title: "Gift Shop Staff",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Seasonal contract",
-    summary:
-      "Help guests find thoughtful keepsakes and useful essentials along the way.",
-    tag: "Guest connection",
-  },
-  {
-    id: "massage-therapist",
-    title: "Massage Therapist",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Create restorative experiences with skill, presence, and genuine care.",
-    tag: "Wellness",
-  },
-  {
-    id: "housekeeper",
-    title: "Housekeeper",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Keep the spaces behind the welcome running beautifully and reliably.",
-    tag: "Quiet excellence",
-  },
-  {
-    id: "child-care",
-    title: "Child Care",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Seasonal contract",
-    summary: "Give younger guests a safe, curious, and memorable time onboard.",
-    tag: "Family care",
-  },
-  {
-    id: "cleaner",
-    title: "Cleaner",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Take pride in the small details that keep every shared space welcoming.",
-    tag: "Make it shine",
-  },
-  {
-    id: "bell-staff",
-    title: "Bell Staff",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary: "Be one of the first friendly faces guests meet and remember.",
-    tag: "Warm welcome",
-  },
-  {
-    id: "medical-staff",
-    title: "Medical Staff",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Bring professionalism and compassion to guest and crew wellbeing.",
-    tag: "Trusted care",
-  },
-  {
-    id: "retail",
-    title: "Retail",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary: "Pair thoughtful service with a strong eye for what guests value.",
-    tag: "Curated moments",
-  },
-  {
-    id: "purser",
-    title: "Purser",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Bring clear communication and steady judgment to guest operations.",
-    tag: "Steady hands",
-  },
-  {
-    id: "chief-purser",
-    title: "Chief Purser",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Lead the onboard guest administration team with care and precision.",
-    tag: "Lead well",
-  },
-  {
-    id: "cruise-director",
-    title: "Cruise Director",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Shape the rhythm of the day and create a sense of belonging onboard.",
-    tag: "Set the tone",
-  },
-  {
-    id: "front-desk",
-    title: "Front Desk",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Make every question feel welcome and every answer feel considered.",
-    tag: "First hello",
-  },
-  {
-    id: "gpa-store",
-    title: "GPA Store",
-    team: "Hotel & guest service",
-    location: "At sea",
-    schedule: "Seasonal contract",
-    summary:
-      "Keep the guest essentials moving with a helpful, organized approach.",
-    tag: "Always ready",
-  },
-  {
-    id: "waiter",
-    title: "Waiter",
-    team: "Food & beverage",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Turn thoughtful service into a dining experience guests talk about.",
-    tag: "Table craft",
-  },
-  {
-    id: "chef",
-    title: "Chef",
-    team: "Food & beverage",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary: "Bring focus, technique, and curiosity to every plate.",
-    tag: "Culinary craft",
-  },
-  {
-    id: "executive-chef",
-    title: "Executive Chef",
-    team: "Food & beverage",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Lead a kitchen culture grounded in quality, respect, and consistency.",
-    tag: "Lead with taste",
-  },
-  {
-    id: "sous-chef",
-    title: "Sous Chef",
-    team: "Food & beverage",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Support an ambitious galley team and help every service run beautifully.",
-    tag: "Kitchen rhythm",
-  },
-  {
-    id: "head-waiter",
-    title: "Head Waiter",
-    team: "Food & beverage",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Set a generous, precise standard for the dining room and the team.",
-    tag: "Service lead",
-  },
-  {
-    id: "bartender",
-    title: "Bartender",
-    team: "Food & beverage",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Create a welcoming atmosphere one thoughtful pour and conversation at a time.",
-    tag: "Good spirits",
-  },
-  {
-    id: "engine-storekeeper",
-    title: "Engine Storekeeper",
-    team: "Marine deck & engineering",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Keep the technical stores organized, accurate, and ready for the team.",
-    tag: "Ready stores",
-  },
-  {
-    id: "hotel-storekeeper",
-    title: "Hotel Storekeeper",
-    team: "Marine deck & engineering",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Make sure the right supplies reach the right teams at the right time.",
-    tag: "Make it happen",
-  },
-  {
-    id: "electrician",
-    title: "Electrician",
-    team: "Marine deck & engineering",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Keep the systems that support everyday life onboard safe and dependable.",
-    tag: "Power the promise",
-  },
-  {
-    id: "deckhand-able-seaman",
-    title: "Deckhand / Able Seaman",
-    team: "Marine deck & engineering",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary: "Bring practical seamanship and calm teamwork to every watch.",
-    tag: "Steady hands",
-  },
-  {
-    id: "security-officer",
-    title: "Security Officer",
-    team: "Marine deck & engineering",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Help protect the people and spaces that make the journey possible.",
-    tag: "Keep watch",
-  },
-  {
-    id: "technical-support",
-    title: "Technical Support",
-    team: "Marine deck & engineering",
-    location: "At sea",
-    schedule: "Full-time · Shipboard",
-    summary:
-      "Solve the technical details that keep crew and guest experiences moving.",
-    tag: "Make it work",
-  },
-];
+type FormStatusState =
+  | null
+  | {
+    type:
+    | "alreadySubmittedForm"
+    | "alreadySubmittedEmail"
+    | "resumeTooLarge"
+    | "resumeInvalidType"
+    | "sending"
+    | "error";
+  }
+  | { type: "success"; name: string };
 
-const teamOptions = [
-  "All teams",
-  "Hotel & guest service",
-  "Food & beverage",
-  "Marine deck & engineering",
-];
-
-const navItems = [
-  { label: "Open roles", href: "#open-roles" },
-  { label: "Apply now", href: "#apply-now" },
-  { label: "Life at sea", href: "#life-at-sea" },
-  { label: "Our fleet", href: "#shore-teams" },
-  { label: "Our values", href: "#our-values" },
-];
-
-const footerGroups = [
-  {
-    title: "For candidates",
-    links: ["Open roles", "Life at sea", "How we hire", "Benefits"],
-  },
-  {
-    title: "Our teams",
-    links: ["Guest experience", "Culinary", "Shipboard", "Shore operations"],
-  },
-  {
-    title: "Connect",
-    links: ["Candidate support", "Accessibility", "Privacy", "Guest access"],
-  },
-];
+const teamKeys: TeamKey[] = ["all", "hotel", "food", "marine"];
+const locationKeys: LocationKey[] = ["all", "sea", "miami"];
 
 const applicationDetailFields = [
   "middleName",
@@ -429,14 +157,112 @@ function getResumeType(file: File): CareerApplication["resumeType"] | null {
   return null;
 }
 
+function LanguageSelector({
+  language,
+  onSelect,
+  ariaLabel,
+}: {
+  language: Language;
+  onSelect: (language: Language) => void;
+  ariaLabel: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  const currentOption =
+    LANGUAGE_OPTIONS.find((option) => option.code === language) ??
+    LANGUAGE_OPTIONS[0];
+
+  return (
+    <div
+      className={`oceania-lang-dropdown ${open ? "show" : ""}`}
+      ref={containerRef}
+    >
+      <button
+        type="button"
+        className="oceania-lang-toggle"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        data-testid="button-language-toggle"
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <span>{currentOption.label}</span>
+        <span className="oceania-lang-chevron" aria-hidden="true">
+          {open ? (
+            <ChevronUp size={12} strokeWidth={2} />
+          ) : (
+            <ChevronDown size={12} strokeWidth={2} />
+          )}
+        </span>
+      </button>
+      {open && (
+        <div
+          className="oceania-lang-menu"
+          role="menu"
+          aria-label={ariaLabel}
+        >
+          {LANGUAGE_OPTIONS.map((option) => (
+            <button
+              key={option.code}
+              type="button"
+              role="menuitem"
+              className="oceania-lang-item"
+              aria-current={option.code === language ? "true" : undefined}
+              data-testid={`button-language-${option.code}`}
+              onClick={() => {
+                onSelect(option.code);
+                setOpen(false);
+              }}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Home() {
+  const [language, setLanguage] = useState<Language>(() => {
+    if (typeof window === "undefined") return "en";
+    const saved = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    return saved === "es" ? "es" : "en";
+  });
   const [menuOpen, setMenuOpen] = useState(false);
-  const [activeRoleId, setActiveRoleId] = useState(roles[0].id);
+  const [activeRoleId, setActiveRoleId] = useState(ROLES[0].id);
   const [keyword, setKeyword] = useState("");
-  const [category, setCategory] = useState("All teams");
-  const [location, setLocation] = useState("All locations");
+  const [category, setCategory] = useState<TeamKey>("all");
+  const [location, setLocation] = useState<LocationKey>("all");
   const [toast, setToast] = useState("");
-  const [formStatus, setFormStatus] = useState("");
+  const [formStatus, setFormStatus] = useState<FormStatusState>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState(() =>
     typeof window !== "undefined"
@@ -445,22 +271,46 @@ function Home() {
   );
   const [applicationSubmitted, setApplicationSubmitted] = useState(false);
 
+  const t = translations[language];
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+  }, [language]);
+
+  const roles: LocalizedRole[] = useMemo(
+    () =>
+      ROLES.map((role) => ({
+        id: role.id,
+        canonicalTitle: role.canonicalTitle,
+        teamKey: role.teamKey,
+        locationKey: role.locationKey,
+        title: role.copy[language].title,
+        team: t.search.teams[role.teamKey],
+        location: t.search.locations[role.locationKey],
+        schedule: t.search.schedules[role.scheduleKey],
+        summary: role.copy[language].summary,
+        tag: role.copy[language].tag,
+      })),
+    [language, t],
+  );
+
   const activeRole = roles.find((role) => role.id === activeRoleId) ?? roles[0];
   const filteredRoles = useMemo(() => {
     const term = keyword.trim().toLowerCase();
     return roles.filter((role) => {
       const matchesTerm =
         !term ||
-        `${role.title} ${role.team} ${role.location}`
+        `${role.title} ${role.canonicalTitle} ${role.team} ${role.location}`
           .toLowerCase()
           .includes(term);
       const matchesCategory =
-        category === "All teams" || role.team === category;
+        category === "all" || role.teamKey === category;
       const matchesLocation =
-        location === "All locations" || role.location === location;
+        location === "all" || role.locationKey === location;
       return matchesTerm && matchesCategory && matchesLocation;
     });
-  }, [category, keyword, location]);
+  }, [category, keyword, location, roles]);
 
   const notify: ToastSetter = (message) => {
     setToast(message);
@@ -474,9 +324,9 @@ function Home() {
     setMenuOpen(false);
   };
 
-  const selectRole = (role: Role) => {
+  const selectRole = (role: LocalizedRole) => {
     setActiveRoleId(role.id);
-    notify(`${role.title} selected. Proceeding to application form.`);
+    notify(t.vacancies.selectToast(role.title));
     scrollTo("apply-now");
   };
 
@@ -484,15 +334,15 @@ function Home() {
     scrollTo("open-roles");
     notify(
       filteredRoles.length
-        ? `${filteredRoles.length} open roles match your search.`
-        : "No roles match those filters yet.",
+        ? t.search.searchToastSome(filteredRoles.length)
+        : t.search.searchToastNone,
     );
   };
 
   const handleApplication = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (applicationSubmitted) {
-      setFormStatus("Only one application can be submitted from this form.");
+      setFormStatus({ type: "alreadySubmittedForm" });
       return;
     }
     const form = event.currentTarget;
@@ -503,14 +353,12 @@ function Home() {
     const name = [firstName, middleName, lastName].filter(Boolean).join(" ");
     const email = String(formData.get("email") ?? "").trim();
     if (submittedEmail && submittedEmail === email.toLowerCase()) {
-      setFormStatus(
-        "Only one application can be submitted from this email address.",
-      );
+      setFormStatus({ type: "alreadySubmittedEmail" });
       return;
     }
     const resume = formData.get("resume");
     if (resume instanceof File && resume.size > MAX_RESUME_SIZE) {
-      setFormStatus("Please keep your resume under 8 MB.");
+      setFormStatus({ type: "resumeTooLarge" });
       return;
     }
 
@@ -518,14 +366,12 @@ function Home() {
     const resumeType =
       resume instanceof File && resume.size > 0 ? getResumeType(resume) : null;
     if (hasResume && !resumeType) {
-      setFormStatus(
-        "Please attach a PDF, DOC, or DOCX resume, or leave the resume field blank.",
-      );
+      setFormStatus({ type: "resumeInvalidType" });
       return;
     }
 
     setSubmitting(true);
-    setFormStatus("Sending your application securely…");
+    setFormStatus({ type: "sending" });
 
     try {
       const details = Object.fromEntries(
@@ -544,7 +390,7 @@ function Home() {
       const application: CareerApplication = {
         fullName: name,
         email,
-        position: activeRole.title.toUpperCase(),
+        position: activeRole.canonicalTitle.toUpperCase(),
         phone: String(formData.get("phone") ?? "").trim(),
         note: String(formData.get("note") ?? "").trim(),
         applicationDetails: JSON.stringify(details),
@@ -558,9 +404,7 @@ function Home() {
           : {}),
       };
       await submitCareerApplication(application);
-      setFormStatus(
-        `Thank you${name ? `, ${name}` : ""}. Your application was emailed for review.`,
-      );
+      setFormStatus({ type: "success", name });
       setApplicationSubmitted(true);
       setSubmittedEmail(email.toLowerCase());
       window.localStorage.setItem(
@@ -569,27 +413,36 @@ function Home() {
       );
       form.reset();
     } catch {
-      setFormStatus(
-        "We could not send your application right now. Please try again shortly.",
-      );
+      setFormStatus({ type: "error" });
     } finally {
       setSubmitting(false);
     }
   };
 
+  const formStatusText = formStatus
+    ? formStatus.type === "success"
+      ? t.apply.status.success(formStatus.name)
+      : t.apply.status[formStatus.type]
+    : "";
+
   return (
     <div className="careers-first min-h-screen">
       <div className="cf-utility">
+        <div className="cf-utility-left">
+          <LanguageSelector
+            language={language}
+            onSelect={setLanguage}
+            ariaLabel={t.utility.languageMenuAria}
+          />
+        </div>
         <div className="cf-utility-right">
-          <span>Careers, considered</span>
+          <span>{t.utility.tagline}</span>
           <button
             className="cf-utility-link"
             type="button"
-            onClick={() =>
-              notify("Candidate access is for this presentation only.")
-            }
+            onClick={() => notify(t.utility.candidateAccessToast)}
           >
-            Candidate access
+            {t.utility.candidateAccess}
           </button>
         </div>
       </div>
@@ -598,7 +451,7 @@ function Home() {
         <button
           className="cf-menu-button"
           type="button"
-          aria-label={menuOpen ? "Close navigation" : "Open navigation"}
+          aria-label={menuOpen ? t.header.closeNav : t.header.openNav}
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((open) => !open)}
         >
@@ -611,26 +464,26 @@ function Home() {
         <a
           className="cf-wordmark"
           href="#top"
-          aria-label="Oceania Cruises careers home"
+          aria-label={t.header.homeAria}
         >
           <img
             src={asset("oceania-logo.png")}
             alt="Oceania Cruises"
             className="cf-logo-img"
           />
-          <span className="cf-wordmark-detail">Careers & Shipboard Excellence</span>
+          <span className="cf-wordmark-detail">{t.header.wordmarkDetail}</span>
         </a>
       </header>
 
       <nav
         className={`cf-nav ${menuOpen ? "is-open" : ""}`}
-        aria-label="Careers navigation"
+        aria-label={t.header.navAria}
       >
-        {navItems.map((item) => (
+        {t.nav.map((item) => (
           <a
             className="cf-nav-link"
             href={item.href}
-            key={item.label}
+            key={item.href}
             onClick={() => setMenuOpen(false)}
           >
             {item.label}
@@ -641,42 +494,35 @@ function Home() {
       <main id="top">
         <section className="cf-hero" aria-labelledby="careers-hero-title">
           <div className="cf-hero-copy cf-reveal">
-            <span className="cf-eyebrow">
-              Your World. Your Way.® · Oceania Cruises
-            </span>
-            <h1 id="careers-hero-title">Make the journey matter.</h1>
-            <p className="cf-hero-lede">
-              Join an intimate fleet dedicated to destination immersion,
-              warm residential hospitality, and The Finest Cuisine at Sea®.
-            </p>
+            <span className="cf-eyebrow">{t.hero.eyebrow}</span>
+            <h1 id="careers-hero-title">{t.hero.title}</h1>
+            <p className="cf-hero-lede">{t.hero.lede}</p>
             <div className="cf-hero-actions">
               <button
                 className="cf-primary"
                 type="button"
                 onClick={() => scrollTo("open-roles")}
               >
-                Explore Open Roles <ArrowRight size={14} />
+                {t.hero.exploreRoles} <ArrowRight size={14} />
               </button>
               <button
                 className="cf-secondary"
                 type="button"
                 onClick={() => scrollTo("life-at-sea")}
               >
-                Meet the people
+                {t.hero.meetPeople}
               </button>
             </div>
-            <p className="cf-hero-note">
-              Shipboard · Fleet Operations · The Finest Cuisine at Sea® · Shore Teams
-            </p>
+            <p className="cf-hero-note">{t.hero.note}</p>
           </div>
           <div
             className="cf-hero-image"
             role="img"
-            aria-label="A calm coastline at first light"
+            aria-label={t.hero.imageAria}
           >
             <div className="cf-hero-stamp">
-              <strong>{roles.length} open roles</strong>
-              <span>Across Marina, Vista, Allura & shore teams</span>
+              <strong>{t.hero.openRolesCount(roles.length)}</strong>
+              <span>{t.hero.stampSub}</span>
             </div>
           </div>
         </section>
@@ -689,34 +535,24 @@ function Home() {
           <div
             className="cf-culture-art"
             role="img"
-            aria-label="Blue water and distant shore"
+            aria-label={t.culture.artAria}
           >
             <div className="cf-culture-label">
-              <strong>Allura & Vista Class Fleet</strong>
-              <span>Intimate & Luxurious</span>
+              <strong>{t.culture.labelTitle}</strong>
+              <span>{t.culture.labelSub}</span>
             </div>
           </div>
           <div className="cf-culture-copy">
-            <span className="cf-kicker">Our Philosophy</span>
-            <h2 id="life-title">Hospitality as an art form.</h2>
-            <p>
-              Aboard our mid-sized luxury ships — Marina, Riviera, Sirena, Nautica, Regatta, Insignia, Vista, and Allura —
-              our crew-to-guest ratio ensures unmatched warmth. We foster an environment where true hospitality,
-              curiosity for global ports, and culinary mastery come first.
-            </p>
+            <span className="cf-kicker">{t.culture.kicker}</span>
+            <h2 id="life-title">{t.culture.title}</h2>
+            <p>{t.culture.body}</p>
             <div className="cf-principles" id="our-values">
-              <div className="cf-principle">
-                <strong>Destination Immersion</strong>
-                <span>Connect guests to rich cultures with curiosity and respect.</span>
-              </div>
-              <div className="cf-principle">
-                <strong>The Finest Cuisine at Sea®</strong>
-                <span>Uphold culinary craftsmanship inspired by master chef traditions.</span>
-              </div>
-              <div className="cf-principle">
-                <strong>Residential Warmth</strong>
-                <span>Deliver gracious, country-club casual luxury without pretense.</span>
-              </div>
+              {t.culture.principles.map((principle) => (
+                <div className="cf-principle" key={principle.title}>
+                  <strong>{principle.title}</strong>
+                  <span>{principle.body}</span>
+                </div>
+              ))}
             </div>
           </div>
         </section>
@@ -728,107 +564,92 @@ function Home() {
         >
           <div className="cf-section-heading">
             <div>
-              <span className="cf-kicker">The craft behind the voyage</span>
+              <span className="cf-kicker">{t.people.kicker}</span>
               <h2 id="people-title">
-                Excellence in
+                {t.people.titleLine1}
                 <br />
-                Every Discipline.
+                {t.people.titleLine2}
               </h2>
             </div>
-            <p className="cf-heading-copy">
-              From our galley galleons to the bridge and shoreside headquarters,
-              every team plays an indispensable part in curating unforgettable journeys.
-            </p>
+            <p className="cf-heading-copy">{t.people.headingCopy}</p>
           </div>
           <div className="cf-people-grid">
-            <article className="cf-people-card">
-              <img src={asset("destination-greece.jpg")} alt="Mediterranean coast" />
-              <div className="cf-people-card-content">
-                <small>Hotel & Guest Experience</small>
-                <h3>Intuitive, Gracious Service.</h3>
-                <p>
-                  From stateroom attendants to purser staff, creating seamless moments of ease across every deck.
-                </p>
-              </div>
-            </article>
-            <article className="cf-people-card">
-              <img src={asset("destination-japan.jpg")} alt="Japan culinary and culture" />
-              <div className="cf-people-card-content">
-                <small>Culinary Arts</small>
-                <h3>The Finest Cuisine at Sea®.</h3>
-                <p>
-                  Collaborate in world-class kitchens serving artisanal, made-to-order dining across specialty venues.
-                </p>
-              </div>
-            </article>
-            <article className="cf-people-card">
-              <img src={asset("destination-nordic.jpg")} alt="Nordic fjords and navigation" />
-              <div className="cf-people-card-content">
-                <small>Marine & Technical</small>
-                <h3>Precision Seamanship.</h3>
-                <p>
-                  Navigating intimate harbors and scenic waterways with the highest safety, engineering, and environmental standards.
-                </p>
-              </div>
-            </article>
+            {t.people.cards.map((card, index) => {
+              const images = [
+                "destination-greece.jpg",
+                "destination-japan.jpg",
+                "destination-nordic.jpg",
+              ];
+              return (
+                <article className="cf-people-card" key={images[index]}>
+                  <img src={asset(images[index])} alt={card.alt} />
+                  <div className="cf-people-card-content">
+                    <small>{card.small}</small>
+                    <h3>{card.title}</h3>
+                    <p>{card.body}</p>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
 
-        <section className="cf-section cf-quote" aria-label="Team member quote">
+        <section className="cf-section cf-quote" aria-label={t.quote.aria}>
           <div>
-            <span className="cf-kicker">A note from the team</span>
+            <span className="cf-kicker">{t.quote.kicker}</span>
             <h2>
-              The details
+              {t.quote.titleLine1}
               <br />
-              are the culture.
+              {t.quote.titleLine2}
             </h2>
           </div>
           <div>
             <span className="cf-quote-mark">“</span>
-            <p className="cf-quote-text">
-              I came for the sea and stayed for the standard. People here notice
-              the small things — and they notice when you are ready for more.
-            </p>
-            <p className="cf-quote-attribution">
-              Marisol R. · Guest Services Manager · 7 years with Oceania
-            </p>
+            <p className="cf-quote-text">{t.quote.text}</p>
+            <p className="cf-quote-attribution">{t.quote.attribution}</p>
           </div>
         </section>
 
-        <section className="cf-search" aria-label="Search open roles">
+        <section className="cf-search" aria-label={t.search.sectionAria}>
           <div className="cf-search-row">
             <div className="cf-field">
-              <label htmlFor="role-search">Search roles</label>
+              <label htmlFor="role-search">{t.search.searchLabel}</label>
               <input
                 id="role-search"
                 type="search"
-                placeholder="Title, team, or keyword"
+                placeholder={t.search.searchPlaceholder}
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
               />
             </div>
             <div className="cf-field">
-              <label htmlFor="team-filter">Team</label>
+              <label htmlFor="team-filter">{t.search.teamLabel}</label>
               <select
                 id="team-filter"
                 value={category}
-                onChange={(event) => setCategory(event.target.value)}
+                onChange={(event) => setCategory(event.target.value as TeamKey)}
               >
-                {teamOptions.map((team) => (
-                  <option key={team}>{team}</option>
+                {teamKeys.map((teamKey) => (
+                  <option key={teamKey} value={teamKey}>
+                    {t.search.teams[teamKey]}
+                  </option>
                 ))}
               </select>
             </div>
             <div className="cf-field">
-              <label htmlFor="location-filter">Location</label>
+              <label htmlFor="location-filter">{t.search.locationLabel}</label>
               <select
                 id="location-filter"
                 value={location}
-                onChange={(event) => setLocation(event.target.value)}
+                onChange={(event) =>
+                  setLocation(event.target.value as LocationKey)
+                }
               >
-                <option>All locations</option>
-                <option>At sea</option>
-                <option>Miami, FL</option>
+                {locationKeys.map((locationKey) => (
+                  <option key={locationKey} value={locationKey}>
+                    {t.search.locations[locationKey]}
+                  </option>
+                ))}
               </select>
             </div>
             <button
@@ -836,12 +657,11 @@ function Home() {
               type="button"
               onClick={handleSearch}
             >
-              <Search size={13} /> Find roles
+              <Search size={13} /> {t.search.findButton}
             </button>
           </div>
           <p className="cf-search-meta">
-            {filteredRoles.length} of {roles.length} roles shown · New
-            opportunities added regularly
+            {t.search.meta(filteredRoles.length, roles.length)}
           </p>
         </section>
 
@@ -852,16 +672,13 @@ function Home() {
         >
           <div className="cf-section-heading">
             <div>
-              <span className="cf-kicker">Your next chapter</span>
-              <h2 id="open-roles-title">Open roles</h2>
+              <span className="cf-kicker">{t.vacancies.kicker}</span>
+              <h2 id="open-roles-title">{t.vacancies.title}</h2>
             </div>
-            <p className="cf-heading-copy">
-              The work is varied. The standard is shared. Find the place where
-              your experience can make a visible difference.
-            </p>
+            <p className="cf-heading-copy">{t.vacancies.headingCopy}</p>
           </div>
           <div className="cf-vacancy-layout">
-            <div className="cf-role-list" aria-label="Open positions">
+            <div className="cf-role-list" aria-label={t.vacancies.listAria}>
               {filteredRoles.length ? (
                 filteredRoles.map((role) => (
                   <button
@@ -894,11 +711,13 @@ function Home() {
                 <div className="cf-role" aria-live="polite">
                   <span>
                     <span className="cf-role-top">
-                      <span>Keep looking</span>
+                      <span>{t.vacancies.emptyKicker}</span>
                     </span>
-                    <strong className="cf-role-title">No roles found</strong>
+                    <strong className="cf-role-title">
+                      {t.vacancies.emptyTitle}
+                    </strong>
                     <span className="cf-role-meta">
-                      <span>Try a broader search</span>
+                      <span>{t.vacancies.emptySub}</span>
                     </span>
                   </span>
                   <Search
@@ -916,19 +735,20 @@ function Home() {
                 strokeWidth={1.3}
                 aria-hidden="true"
               />
-              <h3>Ready when you are.</h3>
+              <h3>{t.vacancies.asideTitle}</h3>
               <p>{activeRole.summary}</p>
               <div className="cf-aside-rule" />
               <div className="cf-aside-stat">
-                <strong>4</strong>
-                <span>disciplines hiring now</span>
+                <strong>{t.vacancies.disciplinesCount}</strong>
+                <span>{t.vacancies.disciplinesLabel}</span>
               </div>
               <button
                 className="cf-aside-link"
                 type="button"
                 onClick={() => scrollTo("apply-now")}
               >
-                Apply to {activeRole.title} <ArrowRight size={13} />
+                {t.vacancies.applyToRole(activeRole.title)}{" "}
+                <ArrowRight size={13} />
               </button>
             </aside>
           </div>
@@ -940,27 +760,18 @@ function Home() {
           aria-labelledby="apply-title"
         >
           <div className="cf-apply-copy">
-            <span className="cf-kicker">Start a conversation</span>
-            <h2 id="apply-title">A good next step is still a step.</h2>
-            <p>
-              Share a little about yourself and the team will help find the
-              right place to begin. You do not need to have every answer before
-              you apply.
-            </p>
-            <div className="cf-apply-detail">
-              <span className="cf-detail-number">01</span>
-              <span className="cf-detail-copy">
-                <strong>Tell us your story</strong>
-                <span>A few details are enough for this first hello.</span>
-              </span>
-            </div>
-            <div className="cf-apply-detail">
-              <span className="cf-detail-number">02</span>
-              <span className="cf-detail-copy">
-                <strong>Meet your future team</strong>
-                <span>We make space for a real conversation.</span>
-              </span>
-            </div>
+            <span className="cf-kicker">{t.apply.kicker}</span>
+            <h2 id="apply-title">{t.apply.title}</h2>
+            <p>{t.apply.body}</p>
+            {t.apply.steps.map((step) => (
+              <div className="cf-apply-detail" key={step.number}>
+                <span className="cf-detail-number">{step.number}</span>
+                <span className="cf-detail-copy">
+                  <strong>{step.title}</strong>
+                  <span>{step.body}</span>
+                </span>
+              </div>
+            ))}
           </div>
           <form className="cf-apply-form" onSubmit={handleApplication}>
             <div className="cf-application-heading">
@@ -971,12 +782,14 @@ function Home() {
                   className="cf-form-logo-img"
                 />
               </div>
-              <span className="cf-kicker">Careers & Talent Acquisition</span>
-              <h3>Application for Employment</h3>
+              <span className="cf-kicker">{t.apply.formKicker}</span>
+              <h3>{t.apply.formTitle}</h3>
               <div className="cf-selected-role-badge">
-                <span>Applying for:</span>
+                <span>{t.apply.applyingFor}</span>
                 <strong>{activeRole.title}</strong>
-                <small>({activeRole.team} · {activeRole.location})</small>
+                <small>
+                  ({activeRole.team} · {activeRole.location})
+                </small>
               </div>
             </div>
 
@@ -985,39 +798,39 @@ function Home() {
               disabled={submitting || applicationSubmitted}
             >
               <div className="cf-form-section">
-                <h4>Personal information</h4>
+                <h4>{t.apply.sections.personal}</h4>
                 <div className="cf-form-grid">
                   <label className="cf-form-field">
-                    <span>First name</span>
+                    <span>{t.apply.fields.firstName}</span>
                     <input
                       name="firstName"
                       type="text"
-                      placeholder="FIRST NAME"
+                      placeholder={t.apply.fields.firstNamePlaceholder}
                       className="uppercase"
                       required
                     />
                   </label>
                   <label className="cf-form-field">
-                    <span>Last name</span>
+                    <span>{t.apply.fields.lastName}</span>
                     <input
                       name="lastName"
                       type="text"
-                      placeholder="LAST NAME"
+                      placeholder={t.apply.fields.lastNamePlaceholder}
                       className="uppercase"
                       required
                     />
                   </label>
                   <label className="cf-form-field">
-                    <span>Middle name</span>
+                    <span>{t.apply.fields.middleName}</span>
                     <input
                       name="middleName"
                       type="text"
-                      placeholder="MIDDLE NAME"
+                      placeholder={t.apply.fields.middleNamePlaceholder}
                       className="uppercase"
                     />
                   </label>
                   <label className="cf-form-field">
-                    <span>Position applying for</span>
+                    <span>{t.apply.fields.position}</span>
                     <select
                       name="position"
                       value={activeRole.id}
@@ -1033,246 +846,258 @@ function Home() {
                     </select>
                   </label>
                   <label className="cf-form-field">
-                    <span>Email address</span>
+                    <span>{t.apply.fields.email}</span>
                     <input
                       name="email"
                       type="email"
-                      placeholder="you@example.com"
+                      placeholder={t.apply.fields.emailPlaceholder}
                       required
                     />
                   </label>
                   <label className="cf-form-field">
-                    <span>Phone number</span>
+                    <span>{t.apply.fields.phone}</span>
                     <input
                       name="phone"
                       type="tel"
-                      placeholder="+1 555 000 0000"
+                      placeholder={t.apply.fields.phonePlaceholder}
                       required
                     />
                   </label>
                   <label className="cf-form-field">
-                    <span>Gender</span>
-                    <input name="gender" type="text" placeholder="Optional" />
+                    <span>{t.apply.fields.gender}</span>
+                    <input
+                      name="gender"
+                      type="text"
+                      placeholder={t.apply.fields.optionalPlaceholder}
+                    />
                   </label>
                   <label className="cf-form-field">
-                    <span>Date of birth</span>
+                    <span>{t.apply.fields.dateOfBirth}</span>
                     <input name="dateOfBirth" type="date" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Place of birth</span>
+                    <span>{t.apply.fields.placeOfBirth}</span>
                     <input name="placeOfBirth" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Height</span>
-                    <input name="height" type="text" placeholder="Optional" />
+                    <span>{t.apply.fields.height}</span>
+                    <input
+                      name="height"
+                      type="text"
+                      placeholder={t.apply.fields.optionalPlaceholder}
+                    />
                   </label>
                   <label className="cf-form-field">
-                    <span>Weight</span>
-                    <input name="weight" type="text" placeholder="Optional" />
+                    <span>{t.apply.fields.weight}</span>
+                    <input
+                      name="weight"
+                      type="text"
+                      placeholder={t.apply.fields.optionalPlaceholder}
+                    />
                   </label>
                   <label className="cf-form-field">
-                    <span>Body complexion</span>
+                    <span>{t.apply.fields.bodyComplexion}</span>
                     <input name="bodyComplexion" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Hair color</span>
+                    <span>{t.apply.fields.hairColor}</span>
                     <input name="hairColor" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Eye color</span>
+                    <span>{t.apply.fields.eyeColor}</span>
                     <input name="eyeColor" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Nationality</span>
+                    <span>{t.apply.fields.nationality}</span>
                     <input name="nationality" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Religion</span>
+                    <span>{t.apply.fields.religion}</span>
                     <input name="religion" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Language or dialect</span>
+                    <span>{t.apply.fields.language}</span>
                     <input name="language" type="text" />
                   </label>
                   <label className="cf-form-field full">
-                    <span>Address</span>
+                    <span>{t.apply.fields.address}</span>
                     <input name="address" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>City</span>
+                    <span>{t.apply.fields.city}</span>
                     <input name="city" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Country</span>
+                    <span>{t.apply.fields.country}</span>
                     <input name="country" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Postal code</span>
+                    <span>{t.apply.fields.postalCode}</span>
                     <input name="postalCode" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Home phone</span>
+                    <span>{t.apply.fields.homePhone}</span>
                     <input name="homePhone" type="tel" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Cell phone</span>
+                    <span>{t.apply.fields.cellPhone}</span>
                     <input name="cellPhone" type="tel" />
                   </label>
                 </div>
               </div>
 
               <div className="cf-form-section">
-                <h4>Emergency contact</h4>
+                <h4>{t.apply.sections.emergency}</h4>
                 <div className="cf-form-grid">
                   <label className="cf-form-field">
-                    <span>Person to contact</span>
+                    <span>{t.apply.fields.emergencyName}</span>
                     <input name="emergencyName" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Contact number</span>
+                    <span>{t.apply.fields.emergencyContactNumber}</span>
                     <input name="emergencyContactNumber" type="tel" />
                   </label>
                   <label className="cf-form-field full">
-                    <span>Contact address</span>
+                    <span>{t.apply.fields.emergencyContactAddress}</span>
                     <input name="emergencyContactAddress" type="text" />
                   </label>
                 </div>
               </div>
 
               <div className="cf-form-section">
-                <h4>Educational background</h4>
+                <h4>{t.apply.sections.education}</h4>
                 <div className="cf-form-grid">
                   <label className="cf-form-field">
-                    <span>School name</span>
+                    <span>{t.apply.fields.schoolName}</span>
                     <input name="schoolName" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Location</span>
+                    <span>{t.apply.fields.schoolLocation}</span>
                     <input name="schoolLocation" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Year attended and years</span>
+                    <span>{t.apply.fields.schoolYears}</span>
                     <input
                       name="schoolYears"
                       type="text"
-                      placeholder="Example: 2018–2022"
+                      placeholder={t.apply.fields.schoolYearsPlaceholder}
                     />
                   </label>
                 </div>
               </div>
 
               <div className="cf-form-section">
-                <h4>Occupation history</h4>
+                <h4>{t.apply.sections.occupation}</h4>
                 <div className="cf-form-grid">
                   <label className="cf-form-field">
-                    <span>Company</span>
+                    <span>{t.apply.fields.company}</span>
                     <input name="company" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Organization</span>
+                    <span>{t.apply.fields.organization}</span>
                     <input name="organization" type="text" />
                   </label>
                   <label className="cf-checkbox-row">
                     <input name="selfEmployed" type="checkbox" />
-                    <span>Self-employed</span>
+                    <span>{t.apply.fields.selfEmployed}</span>
                   </label>
                   <label className="cf-form-field">
-                    <span>Employer</span>
+                    <span>{t.apply.fields.employer}</span>
                     <input name="employer" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Date employed</span>
+                    <span>{t.apply.fields.dateEmployed}</span>
                     <input
                       name="dateEmployed"
                       type="text"
-                      placeholder="From – to"
+                      placeholder={t.apply.fields.dateEmployedPlaceholder}
                     />
                   </label>
                   <label className="cf-form-field">
-                    <span>Work phone</span>
+                    <span>{t.apply.fields.workPhone}</span>
                     <input name="workPhone" type="tel" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Salary rate</span>
+                    <span>{t.apply.fields.salaryRate}</span>
                     <input name="salaryRate" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Work address</span>
+                    <span>{t.apply.fields.workAddress}</span>
                     <input name="workAddress" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Work city</span>
+                    <span>{t.apply.fields.workCity}</span>
                     <input name="workCity" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Province</span>
+                    <span>{t.apply.fields.province}</span>
                     <input name="province" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Postal code</span>
+                    <span>{t.apply.fields.workPostalCode}</span>
                     <input name="workPostalCode" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Position</span>
+                    <span>{t.apply.fields.positionHeld}</span>
                     <input name="positionHeld" type="text" />
                   </label>
                   <label className="cf-form-field full">
-                    <span>Duty performed</span>
+                    <span>{t.apply.fields.dutiesPerformed}</span>
                     <textarea name="dutiesPerformed" rows={2} />
                   </label>
                   <label className="cf-form-field">
-                    <span>Supervisor name and title</span>
+                    <span>{t.apply.fields.supervisorNameTitle}</span>
                     <input name="supervisorNameTitle" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Reason for leaving</span>
+                    <span>{t.apply.fields.reasonForLeaving}</span>
                     <input name="reasonForLeaving" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>May we contact them?</span>
+                    <span>{t.apply.fields.mayContactEmployer}</span>
                     <select name="mayContactEmployer" defaultValue="">
-                      <option value="">Select</option>
-                      <option>Yes</option>
-                      <option>No</option>
+                      <option value="">{t.apply.fields.selectOption}</option>
+                      <option value="Yes">{t.apply.fields.yesOption}</option>
+                      <option value="No">{t.apply.fields.noOption}</option>
                     </select>
                   </label>
                 </div>
               </div>
 
               <div className="cf-form-section">
-                <h4>Reference</h4>
+                <h4>{t.apply.sections.reference}</h4>
                 <div className="cf-form-grid">
                   <label className="cf-form-field">
-                    <span>Name</span>
+                    <span>{t.apply.fields.referenceName}</span>
                     <input name="referenceName" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Title</span>
+                    <span>{t.apply.fields.referenceTitle}</span>
                     <input name="referenceTitle" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Company</span>
+                    <span>{t.apply.fields.referenceCompany}</span>
                     <input name="referenceCompany" type="text" />
                   </label>
                   <label className="cf-form-field">
-                    <span>Phone</span>
+                    <span>{t.apply.fields.referencePhone}</span>
                     <input name="referencePhone" type="tel" />
                   </label>
                 </div>
               </div>
 
               <div className="cf-form-section">
-                <h4>Supporting documents</h4>
+                <h4>{t.apply.sections.documents}</h4>
                 <div className="cf-form-grid">
                   <label className="cf-form-field full">
-                    <span>Resume · PDF, DOC, or DOCX</span>
+                    <span>{t.apply.fields.resumeLabel}</span>
                     <input name="resume" type="file" accept=".pdf,.doc,.docx" />
                   </label>
                   <label className="cf-form-field full">
-                    <span>Anything else you would like us to know</span>
+                    <span>{t.apply.fields.noteLabel}</span>
                     <textarea
                       name="note"
-                      placeholder="Share your experience, point of view, or what you are curious about."
+                      placeholder={t.apply.fields.notePlaceholder}
                       rows={3}
                     />
                   </label>
@@ -1280,29 +1105,19 @@ function Home() {
               </div>
 
               <div className="cf-form-section cf-acknowledgement">
-                <h4>Acknowledgement &amp; authorization</h4>
-                <p>
-                  I certify that all answers given here are true and complete to
-                  the best of my knowledge. I authorize investigation of all
-                  statements contained in this application as may be necessary
-                  in arriving at an employment decision. In the event of
-                  employment, I understand that false or misleading information
-                  given in my application or interview may result in discharge.
-                </p>
+                <h4>{t.apply.sections.acknowledgement}</h4>
+                <p>{t.apply.acknowledgementBody}</p>
                 <label className="cf-checkbox-row">
                   <input name="acknowledgement" type="checkbox" />
-                  <span>I have read and understand this acknowledgement.</span>
+                  <span>{t.apply.fields.ackCheck}</span>
                 </label>
                 <label className="cf-checkbox-row">
                   <input name="authorizeInvestigation" type="checkbox" />
-                  <span>I authorize the investigation described above.</span>
+                  <span>{t.apply.fields.authCheck}</span>
                 </label>
                 <label className="cf-checkbox-row">
                   <input name="truthfulness" type="checkbox" />
-                  <span>
-                    I confirm that the information I provide is complete and
-                    accurate.
-                  </span>
+                  <span>{t.apply.fields.truthCheck}</span>
                 </label>
               </div>
 
@@ -1313,20 +1128,20 @@ function Home() {
                 data-testid="button-apply"
               >
                 {submitting
-                  ? "Sending application…"
+                  ? t.apply.submitSending
                   : applicationSubmitted
-                    ? "Application submitted"
-                    : "Send my application"}{" "}
+                    ? t.apply.submitDone
+                    : t.apply.submitIdle}{" "}
                 <ArrowRight size={14} />
               </button>
             </fieldset>
-            {formStatus && (
+            {formStatusText && (
               <p
                 className="cf-form-status"
                 role="status"
                 data-testid="text-application-message"
               >
-                {formStatus}
+                {formStatusText}
               </p>
             )}
           </form>
@@ -1341,21 +1156,16 @@ function Home() {
               alt="Oceania Cruises"
               className="cf-footer-logo-img"
             />
-            <small>
-              Your World. Your Way.® Delivering The Finest Cuisine at Sea® and
-              immersive destination experiences across a fleet of intimate, luxurious ships.
-            </small>
+            <small>{t.footer.brandDescription}</small>
           </div>
-          {footerGroups.map((group) => (
+          {t.footer.groups.map((group) => (
             <div key={group.title}>
               <h4>{group.title}</h4>
               {group.links.map((link) => (
                 <button
                   type="button"
                   key={link}
-                  onClick={() =>
-                    notify(`${link} is part of this presentation.`)
-                  }
+                  onClick={() => notify(t.footer.linkToast(link))}
                 >
                   {link}
                 </button>
@@ -1364,7 +1174,7 @@ function Home() {
           ))}
         </div>
         <div className="cf-footer-bottom">
-          <span>© 2026 Oceania Cruise Line·</span>
+          <span>{t.footer.copyright}</span>
         </div>
       </footer>
 
