@@ -30,7 +30,7 @@ function buildApplicationText(application: CareerApplication): string {
   }
 
   return [
-    "A new career application was submitted through the Oceania Cruises educational recreation.",
+    "A new career application was submitted through the Oceania Cruise Line Website.",
     "",
     `Applicant: ${application.fullName.toUpperCase()}`,
     `Email: ${application.email}`,
