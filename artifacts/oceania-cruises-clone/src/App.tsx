@@ -256,6 +256,65 @@ function Home() {
     const saved = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
     return saved === "es" ? "es" : "en";
   });
+
+
+
+  const manuallySelectedLanguage = useRef(false);
+
+  useEffect(() => {
+    const savedLanguage = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+
+    // Keep the visitor's previously selected language.
+    if (savedLanguage === "en" || savedLanguage === "es") return;
+
+    let cancelled = false;
+
+    const detectCountry = async () => {
+      try {
+        const response = await fetch("https://ipwho.is/");
+
+        if (!response.ok) return;
+
+        const data: {
+          success?: boolean;
+          country_code?: string;
+        } = await response.json();
+
+        if (!data.success || !data.country_code) return;
+
+        const spanishCountries = [
+          "ES", "MX", "AR", "BO", "CL", "CO",
+          "CR", "CU", "DO", "EC", "SV", "GT",
+          "HN", "NI", "PA", "PY", "PE", "PR",
+          "UY", "VE"
+        ];
+
+        const detectedLanguage: Language =
+          spanishCountries.includes(data.country_code)
+            ? "es"
+            : "en";
+
+        if (!cancelled && !manuallySelectedLanguage.current) {
+          setLanguage(detectedLanguage);
+          localStorage.setItem(
+            LANGUAGE_STORAGE_KEY,
+            detectedLanguage
+          );
+        }
+      } catch (error) {
+        console.error("Country detection failed:", error);
+      }
+    };
+
+    void detectCountry();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+
+
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeRoleId, setActiveRoleId] = useState(ROLES[0].id);
   const [keyword, setKeyword] = useState("");
@@ -275,9 +334,7 @@ function Home() {
 
   useEffect(() => {
     document.documentElement.lang = language;
-    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
   }, [language]);
-
   const roles: LocalizedRole[] = useMemo(
     () =>
       ROLES.map((role) => ({
@@ -425,13 +482,27 @@ function Home() {
       : t.apply.status[formStatus.type]
     : "";
 
+
+
+  const handleLanguageSelect = (nextLanguage: Language) => {
+    manuallySelectedLanguage.current = true;
+
+    localStorage.setItem(
+      LANGUAGE_STORAGE_KEY,
+      nextLanguage
+    );
+
+    setLanguage(nextLanguage);
+  };
+
+
   return (
     <div className="careers-first min-h-screen">
       <div className="cf-utility">
         <div className="cf-utility-left">
           <LanguageSelector
             language={language}
-            onSelect={setLanguage}
+            onSelect={handleLanguageSelect}
             ariaLabel={t.utility.languageMenuAria}
           />
         </div>
